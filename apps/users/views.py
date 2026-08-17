@@ -1,17 +1,18 @@
 from django.utils import timezone
-from rest_framework import status, permissions
+from rest_framework import status, permissions, viewsets
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 from drf_spectacular.utils import extend_schema
 
-from .models import User
+from .models import User, Address
 from .serializers import (
     RegisterSerializer,
     LoginSerializer,
     UserProfileSerializer,
-    LogoutSerializer
+    LogoutSerializer,
+    AddressSerializer
 )
 
 
@@ -91,3 +92,18 @@ class LogoutView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response({"detail": "Successfully logged out."}, status=status.HTTP_205_RESET_CONTENT)
+
+
+class AddressViewSet(viewsets.ModelViewSet):
+    """CRUD for the authenticated user's addresses."""
+    serializer_class = AddressSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    http_method_names = ['get', 'post', 'patch', 'delete']  # no PUT, only PATCH
+
+    def get_queryset(self):
+        # Each user only sees their own addresses
+        return Address.objects.filter(user=self.request.user).order_by('-is_default', '-created_at')
+
+    def perform_create(self, serializer):
+        # Auto-assign the logged-in user as the address owner
+        serializer.save(user=self.request.user)
